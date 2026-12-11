@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D 人類大腦構造互動學習網</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Three.js 與 OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- 引入 Google Fonts Noto Sans TC & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #060b19;
+            color: #e2e8f0;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        /* 玻璃擬態面板樣式 */
+        .glass-panel {
+            background: rgba(13, 22, 45, 0.72);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(56, 189, 248, 0.2);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45);
+        }
+
+        /* 自訂滾動條 */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.3);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.35);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.6);
+        }
+
+        /* 範圍滑桿美化 */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -5px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: rgba(51, 65, 85, 0.8);
+            border-radius: 9999px;
+        }
+
+        /* 3D 畫布容器 */
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            background: radial-gradient(circle at 50% 45%, #112244 0%, #060b19 75%);
+        }
+
+        /* 懸浮標籤提示 */
+        #hover-tooltip {
+            pointer-events: none;
+            transition: opacity 0.15s ease, transform 0.1s ease;
+        }
+
+        /* 動畫效果 */
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 12px rgba(56, 189, 248, 0.3); }
+            50% { box-shadow: 0 0 22px rgba(56, 189, 248, 0.7); }
+        }
+        .quiz-active-glow {
+            animation: pulseGlow 2s infinite;
+        }
+    </style>
+</head>
+<body class="select-none">
+
+    <!-- 3D 渲染畫布 -->
+    <div id="canvas-container"></div>
+
+    <!-- 滑鼠懸停名稱提示框 -->
+    <div id="hover-tooltip" class="fixed z-30 opacity-0 px-3 py-1.5 rounded-lg glass-panel text-xs font-semibold text-sky-300 border border-sky-400/40 shadow-lg flex items-center gap-2">
+        <span id="tooltip-dot" class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+        <span id="tooltip-text">額葉 Frontal Lobe</span>
+    </div>
+
+    <!-- 頂部導覽列 -->
+    <header class="fixed top-0 left-0 right-0 z-20 p-3 md:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <!-- 品牌標題 -->
+        <div class="glass-panel px-4 py-2.5 rounded-2xl flex items-center gap-3 pointer-events-auto">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/30">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-sm md:text-base font-bold tracking-wide text-white leading-tight">3D 人類大腦構造探索</h1>
+                <p class="text-[11px] text-sky-300/80 hidden sm:block">NeuroAnatomy Interactive 3D Lab</p>
+            </div>
+        </div>
+
+        <!-- 頂部功能按鈕群 -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <!-- 測驗模式按鈕 -->
+            <button id="btn-quiz-toggle" class="glass-panel hover:bg-sky-500/20 text-sky-300 hover:text-white px-3.5 py-2.5 rounded-xl text-xs md:text-sm font-semibold flex items-center gap-2 transition-all active:scale-95 border border-sky-400/30">
+                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                <span>測驗小挑戰</span>
+            </button>
+
+            <!-- 自動旋轉開關 -->
+            <button id="btn-autorotate" class="glass-panel bg-sky-500/25 text-white px-3 py-2.5 rounded-xl text-xs md:text-sm font-medium flex items-center gap-1.5 transition-all active:scale-95" title="切換自動旋轉">
+                <svg id="icon-rotate" class="w-4 h-4 text-sky-400 animate-spin" style="animation-duration: 8s;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+                <span class="hidden md:inline">自動旋轉</span>
+            </button>
+
+            <!-- 重置視角 -->
+            <button id="btn-reset-view" class="glass-panel hover:bg-slate-700/60 text-slate-200 px-3 py-2.5 rounded-xl text-xs md:text-sm font-medium flex items-center gap-1.5 transition-all active:scale-95" title="重置相機視角">
+                <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path>
+                </svg>
+                <span class="hidden md:inline">重置視角</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 測驗小挑戰橫幅 (預設隱藏) -->
+    <div id="quiz-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-xl hidden">
+        <div class="glass-panel quiz-active-glow rounded-2xl p-4 border border-amber-400/50 bg-slate-900/90">
+            <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold border border-amber-400/30">
+                        題目 <span id="quiz-progress">1 / 6</span>
+                    </span>
+                    <span class="text-xs text-slate-400">得分：<strong id="quiz-score" class="text-emerald-400">0</strong></span>
+                </div>
+                <button id="btn-close-quiz" class="text-slate-400 hover:text-white text-xs px-2 py-1 rounded-lg hover:bg-slate-800">
+                    退出測驗 ✕
+                </button>
+            </div>
+            <p id="quiz-question" class="text-sm md:text-base font-bold text-white mb-2">
+                請在 3D 模型上點出負責處理視覺訊息的腦區？
+            </p>
+            <div id="quiz-feedback" class="text-xs min-h-[20px] font-medium transition-all">
+                提示：可直接點擊 3D 大腦模型，或切換「半透明模式」尋找深層構造！
+            </div>
+        </div>
+    </div>
+
+    <!-- 左側選單：腦區列表與視圖控制 (桌面版常駐左側，行動版精簡懸浮) -->
+    <aside class="fixed left-3 md:left-4 top-20 bottom-4 z-20 w-64 hidden lg:flex flex-col gap-3 pointer-events-none">
+        <!-- 視圖模式切換卡片 -->
+        <div class="glass-panel rounded-2xl p-3.5 pointer-events-auto">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2.5 flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                視圖觀察模式
+            </h2>
+            <div class="grid grid-cols-3 gap-1.5 mb-3">
+                <button data-mode="normal" class="view-mode-btn bg-sky-500 text-white py-1.5 px-2 rounded-xl text-xs font-semibold transition-all">完整</button>
+                <button data-mode="xray" class="view-mode-btn bg-slate-800/80 hover:bg-slate-700 text-slate-300 py-1.5 px-2 rounded-xl text-xs font-semibold transition-all">半透明</button>
+                <button data-mode="exploded" class="view-mode-btn bg-slate-800/80 hover:bg-slate-700 text-slate-300 py-1.5 px-2 rounded-xl text-xs font-semibold transition-all">爆炸圖</button>
+            </div>
+            <!-- 爆炸視圖拉桿 -->
+            <div class="space-y-1">
+                <div class="flex justify-between text-[11px] text-slate-400">
+                    <span>構造展開程度</span>
+                    <span id="explode-val-desktop" class="text-sky-300 font-mono">0%</span>
+                </div>
+                <input type="range" id="slider-explode-desktop" min="0" max="100" value="0" class="w-full">
+            </div>
+        </div>
+
+        <!-- 腦區目錄列表 -->
+        <div class="glass-panel rounded-2xl p-3.5 flex-1 flex flex-col overflow-hidden pointer-events-auto">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2 flex items-center justify-between">
+                <span>解剖構造索引</span>
+                <span class="text-[10px] text-slate-400 font-normal">共 10 個區域</span>
+            </h2>
+            <div id="region-list-desktop" class="flex-1 overflow-y-auto space-y-1 pr-1">
+                <!-- 由 JS 動態填入 -->
+            </div>
+        </div>
+    </aside>
+
+    <!-- 行動版視圖控制列 (僅在 < lg 螢幕顯示) -->
+    <div class="fixed left-3 right-3 top-[68px] z-20 lg:hidden flex flex-col gap-2 pointer-events-none">
+        <div class="glass-panel rounded-2xl p-2.5 flex items-center justify-between gap-2 pointer-events-auto">
+            <div class="flex items-center gap-1">
+                <button data-mode="normal" class="view-mode-btn-mobile bg-sky-500 text-white py-1 px-2.5 rounded-lg text-xs font-semibold">完整</button>
+                <button data-mode="xray" class="view-mode-btn-mobile bg-slate-800 text-slate-300 py-1 px-2.5 rounded-lg text-xs font-semibold">半透明</button>
+                <button data-mode="exploded" class="view-mode-btn-mobile bg-slate-800 text-slate-300 py-1 px-2.5 rounded-lg text-xs font-semibold">爆炸圖</button>
+            </div>
+            <div class="flex items-center gap-2 flex-1 max-w-[140px]">
+                <span class="text-[10px] text-slate-400 whitespace-nowrap">展開</span>
+                <input type="range" id="slider-explode-mobile" min="0" max="100" value="0" class="w-full">
+            </div>
+        </div>
+        <!-- 行動版快速腦區橫向滑動列 -->
+        <div id="region-list-mobile" class="flex items-center gap-1.5 overflow-x-auto pb-1 pointer-events-auto no-scrollbar">
+            <!-- 由 JS 動態填入 -->
+        </div>
+    </div>
+
+    <!-- 右側 / 底部知識介紹面板 -->
+    <section id="info-panel" class="fixed right-3 left-3 lg:left-auto lg:right-4 bottom-3 lg:top-20 lg:bottom-4 z-20 lg:w-96 glass-panel rounded-2xl flex flex-col max-h-[44vh] lg:max-h-none transition-all duration-300">
+        <!-- 面板頂部標題與收合控制 -->
+        <div class="p-4 border-b border-slate-700/60 flex items-start justify-between gap-3">
+            <div>
+                <div class="flex items-center gap-2 mb-1">
+                    <span id="info-badge" class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                        大腦皮質
+                    </span>
+                    <span id="info-color-dot" class="w-3 h-3 rounded-full inline-block shadow-sm"></span>
+                </div>
+                <h2 id="info-title-zh" class="text-lg md:text-xl font-bold text-white leading-snug">額葉</h2>
+                <p id="info-title-en" class="text-xs md:text-sm text-sky-300/90 font-medium">Frontal Lobe</p>
+            </div>
+            <button id="btn-toggle-drawer" class="lg:hidden p-2 rounded-xl bg-slate-800/80 text-slate-300 hover:text-white" title="展開/收合說明">
+                <svg id="drawer-chevron" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- 面板滾動內容區 -->
+        <div id="info-body" class="p-4 overflow-y-auto space-y-4 flex-1 text-sm leading-relaxed">
+            <!-- 簡介 -->
+            <p id="info-summary" class="text-slate-300 text-xs md:text-sm">
+                位於大腦最前方，是人類演化中最發達的腦區，掌管高階認知、決策與自主運動控制。
+            </p>
+
+            <!-- 主要功能 -->
+            <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2 flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    主要生理功能
+                </h3>
+                <ul id="info-functions" class="space-y-1.5 text-slate-200 text-xs md:text-sm">
+                    <!-- JS 動態生成 -->
+                </ul>
+            </div>
+
+            <!-- 生活中的例子與臨床小知識 -->
+            <div class="rounded-xl bg-slate-900/70 border border-sky-500/20 p-3.5">
+                <h3 class="text-xs font-bold text-amber-300 mb-1.5 flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
+                    生活實例與臨床冷知識
+                </h3>
+                <p id="info-trivia" class="text-xs text-slate-300 leading-relaxed">
+                    <!-- JS 動態生成 -->
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- 操作提示小標籤 (桌面版底部中央) -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-10 hidden xl:flex items-center gap-4 px-4 py-2 rounded-full glass-panel text-[11px] text-slate-400 pointer-events-none">
+        <span>🖱️ 左鍵拖曳：360° 旋轉</span>
+        <span>•</span>
+        <span>🔍 滾輪 / 雙指：縮放大小</span>
+        <span>•</span>
+        <span>👆 點擊腦區：檢視詳細構造</span>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. 大腦解剖學資料庫 (繁體中文)
+         * ==========================================
+         */
+        const BRAIN_DATA = {
+            frontal: {
+                id: 'frontal',
+                nameZh: '額葉',
+                nameEn: 'Frontal Lobe',
+                category: '大腦皮質 (外層)',
+                isCortex: true,
+                color: '#38bdf8', // 科技天藍
+                explodeDir: new THREE.Vector3(0, 0.35, 1.15),
+                cameraPos: new THREE.Vector3(2.8, 1.4, 3.8),
+                summary: '位於大腦最前端（額頭後方），是人類大腦中體積最大、演化最晚成熟的區域，被稱為大腦的「執行長（CEO）」。',
+                functions: [
+                    '高階執行功能：邏輯推理、計畫制定、問題解決與決策判斷。',
+                    '自主運動控制：初級運動皮質負責指揮全身骨骼肌的精細動作。',
+                    '語言表達中樞（布洛卡區 Broca’s area）：負責組織語法與說話發音。',
+                    '情緒調節、衝動控制與人格特質的展現。'
+                ],
+                trivia: '人類的額葉直到約 25 歲才完全發育成熟！這也是為什麼青少年時期較容易衝動冒險。19 世紀著名的鐵路工人「菲尼亞斯·蓋奇」因鐵棒穿過額葉大難不死，但原本溫和的他卻變得暴躁易怒，證實了額葉與人格的密切關聯。'
+            },
+            parietal: {
+                id: 'parietal',
+                nameZh: '頂葉',
+                nameEn: 'Parietal Lobe',
+                category: '大腦皮質 (外層)',
+                isCortex: true,
+                color: '#34d399', // 翡翠綠
+                explodeDir: new THREE.Vector3(0, 1.15, -0.2),
+                cameraPos: new THREE.Vector3(2.8, 3.2, -0.5),
+                summary: '位於大腦頂部中央後方，是人體感覺資訊的整合中心，讓我們能感知身體在三維空間中的位置。',
+                functions: [
+                    '體感覺處理：接收來自皮膚的觸覺、痛覺、溫度與壓力訊號。',
+                    '空間定位與導航：判斷物體距離、方向感與手眼協調。',
+                    '數學運算、符號理解與閱讀空間排列處理。'
+                ],
+                trivia: '當你閉上眼睛也能準確用手指摸到自己的鼻尖，這就是頂葉「本體感覺」的功勞！如果右側頂葉受損，患者可能會出現「半側空間忽略症」，例如畫時鐘時只畫出右半邊的數字 1 到 6。'
+            },
+            temporal: {
+                id: 'temporal',
+                nameZh: '顳葉',
+                nameEn: 'Temporal Lobe',
+                category: '大腦皮質 (外層)',
+                isCortex: true,
+                color: '#fbbf24', // 琥珀金
+                explodeDir: new THREE.Vector3(1.15, -0.35, 0.1),
+                cameraPos: new THREE.Vector3(4.2, 0.2, 0.8),
+                summary: '位於大腦兩側（太陽穴與耳朵上方內側），緊鄰聽覺器官，負責聲音解碼、語言理解與記憶儲存。',
+                functions: [
+                    '聽覺皮質中樞：處理聲音的頻率、音量、音樂旋律與語音辨識。',
+                    '語言理解中樞（韋尼克區 Wernicke’s area）：理解他人說話與文字的意義。',
+                    '視覺物體與人臉辨識（梭狀回）。'
+                ],
+                trivia: '顳葉底部的「梭狀回人臉區」專門用來辨認面孔。若此處受損會引發「臉盲症（面孔失認症）」，患者看得到五官，卻連最親近家人或鏡中自己的臉都認不出來！'
+            },
+            occipital: {
+                id: 'occipital',
+                nameZh: '枕葉',
+                nameEn: 'Occipital Lobe',
+                category: '大腦皮質 (外層)',
+                isCortex: true,
+                color: '#a78bfa', // 紫羅蘭
+                explodeDir: new THREE.Vector3(0, 0.2, -1.2),
+                cameraPos: new THREE.Vector3(2.4, 1.0, -4.0),
+                summary: '位於大腦最後方（後腦勺位置），是專門處理視覺資訊的超級影像處理器。',
+                functions: [
+                    '初級視覺處理：接收視網膜傳來的光影、色彩、形狀與明暗對比。',
+                    '動態與深度感知：分析物體移動速度與立體視覺建構。',
+                    '將視覺訊號傳遞至頂葉與顳葉進行空間與物體識別。'
+                ],
+                trivia: '後腦勺遭到撞擊時常讓人覺得「眼冒金星」，正是因為枕葉的視覺神經元受到物理震盪而產生了錯誤的閃光訊號！'
+            },
+            cerebellum: {
+                id: 'cerebellum',
+                nameZh: '小腦',
+                nameEn: 'Cerebellum',
+                category: '後腦構造',
+                isCortex: false,
+                color: '#f472b6', // 玫瑰粉
+                explodeDir: new THREE.Vector3(0, -0.85, -1.05),
+                cameraPos: new THREE.Vector3(2.5, -1.2, -3.4),
+                summary: '位於枕葉下方、腦幹後方，表面有密集的橫向皺褶。雖然體積僅佔全腦 10%，卻擁有超過一半的神經元！',
+                functions: [
+                    '維持身體平衡與姿勢穩定。',
+                    '運動協調與微調：讓動作流暢精準（如彈鋼琴、打字、騎腳踏車）。',
+                    '動作記憶（程序性記憶）的學習與自動化。'
+                ],
+                trivia: '酒精會快速抑制小腦功能，這就是為什麼喝醉酒的人會走路搖晃、步態不穩，且無法通過警察的「走直線測試」。'
+            },
+            brainstem: {
+                id: 'brainstem',
+                nameZh: '腦幹',
+                nameEn: 'Brainstem',
+                category: '生命中樞',
+                isCortex: false,
+                color: '#94a3b8', // 銀灰藍
+                explodeDir: new THREE.Vector3(0, -1.25, -0.15),
+                cameraPos: new THREE.Vector3(2.4, -1.6, 2.2),
+                summary: '連接大腦與脊髓的橋樑，由中腦、橋腦與延腦組成，是維持人類基本生存不可或缺的「生命中樞」。',
+                functions: [
+                    '自律生命維持：控制心跳速率、呼吸節律、血壓與體溫。',
+                    '反射動作中樞：掌管吞嚥、咳嗽、打噴嚏、嘔吐與瞳孔縮放。',
+                    '意識覺醒與睡眠週期調節（網狀活化系統）。'
+                ],
+                trivia: '腦幹是演化上最古老的構造之一。醫學上判定「腦死」的核心標準即是腦幹功能永久喪失，因為一旦腦幹停止運作，人體將無法維持自主呼吸與心跳。'
+            },
+            corpus_callosum: {
+                id: 'corpus_callosum',
+                nameZh: '胼胝體',
+                nameEn: 'Corpus Callosum',
+                category: '深層神經纖維束',
+                isCortex: false,
+                color: '#f8fafc', // 純白神經髓鞘色
+                explodeDir: new THREE.Vector3(0, 0.45, 0),
+                cameraPos: new THREE.Vector3(2.8, 1.5, 1.2),
+                summary: '位於大腦縱裂底部，由超過 2 億條有髓鞘神經纖維組成的白色拱形結構，是連接左、右大腦半球的「資訊高速公路」。',
+                functions: [
+                    '雙側腦半球通訊：即時傳遞左腦與右腦之間的感覺、運動與認知訊息。',
+                    '整合雙側視野與雙手協調動作。',
+                    '協調左腦（語言邏輯）與右腦（空間圖像）的協同運作。'
+                ],
+                trivia: '過去曾有重度癲癇患者接受「裂腦手術」切斷胼胝體以阻止癲癇波擴散。研究發現裂腦人的左右腦竟會各自獨立思考，甚至出現左手扣鈕扣、右手卻把它解開的奇特現象！'
+            },
+            thalamus: {
+                id: 'thalamus',
+                nameZh: '視丘',
+                nameEn: 'Thalamus',
+                category: '間腦 / 深層中繼站',
+                isCortex: false,
+                color: '#fb923c', // 暖橘色
+                explodeDir: new THREE.Vector3(0, 0.1, 0),
+                cameraPos: new THREE.Vector3(2.5, 0.8, 1.8),
+                summary: '位於大腦正中央深處的一對卵圓形灰質核團，是大腦感覺資訊的「中央轉運站」。',
+                functions: [
+                    '感覺訊號中繼站：除嗅覺外，所有視覺、聽覺、味覺與體感覺都必須先經過視丘過濾，再轉送至大腦皮質。',
+                    '調節意識狀態、睡眠與清醒程度。',
+                    '過濾背景雜訊，協助大腦集中注意力。'
+                ],
+                trivia: '當你在吵雜的咖啡廳裡仍能專心聽朋友說話，就是視丘在幕後幫你過濾掉了多餘的背景噪音！'
+            },
+            hippocampus: {
+                id: 'hippocampus',
+                nameZh: '海馬迴',
+                nameEn: 'Hippocampus',
+                category: '邊緣系統 (深層)',
+                isCortex: false,
+                color: '#2dd4bf', // 藍綠色
+                explodeDir: new THREE.Vector3(0.45, -0.2, -0.1),
+                cameraPos: new THREE.Vector3(2.8, 0.2, 1.5),
+                summary: '位於顳葉內側深處，因形狀酷似海洋生物「海馬」而得名，是人類學習與記憶形成的核心構造。',
+                functions: [
+                    '記憶固化：將短期工作記憶轉化為長期陳述性記憶（事實與事件記憶）。',
+                    '空間地圖建構：內含「位置細胞」，幫助我們記住環境路線與地圖。',
+                    '參與情緒記憶的脈絡整合。'
+                ],
+                trivia: '倫敦計程車司機必須背熟市區數萬條街道，腦部掃描發現他們的海馬迴後部明顯比一般人更大！同時，海馬迴也是阿茲海默症最早受損的腦區，因此患者最先出現的症狀是「記不住剛發生的事」。'
+            },
+            amygdala: {
+                id: 'amygdala',
+                nameZh: '杏仁核',
+                nameEn: 'Amygdala',
+                category: '邊緣系統 (深層)',
+                isCortex: false,
+                color: '#f43f5e', // 警戒紅
+                explodeDir: new THREE.Vector3(0.45, -0.25, 0.45),
+                cameraPos: new THREE.Vector3(2.6, 0.1, 2.2),
+                summary: '位於海馬迴前端的一對杏仁狀神經核團，是大腦的「情緒警報器」與生存威脅偵測中心。',
+                functions: [
+                    '恐懼與威脅偵測：快速識別環境危險，啟動「戰或逃（Fight-or-Flight）」生理反應。',
+                    '情緒記憶烙印：強化帶有強烈情緒（驚喜、恐懼、悲傷）的事件記憶。',
+                    '解讀他人臉部表情中的情緒訊號（尤其是恐懼與憤怒）。'
+                ],
+                trivia: '當你在森林裡看到一條像蛇的樹枝時，身體還沒看清楚就先嚇得跳開，這就是因為視覺訊號走捷徑直接觸發了杏仁核，反應速度比理性思考的額葉快上好幾倍！'
+            }
+        };
+
+        /**
+         * ==========================================
+         * 2. 測驗小挑戰題庫
+         * ==========================================
+         */
+        const QUIZ_QUESTIONS = [
+            {
+                targetId: 'occipital',
+                question: '請在 3D 模型上點出主要負責處理「視覺訊息」的腦區？',
+                hint: '提示：它位於大腦的最末端（後腦勺位置）。'
+            },
+            {
+                targetId: 'cerebellum',
+                question: '喝醉酒時走路搖搖晃晃、失去平衡，主要是哪個構造受到酒精抑制？',
+                hint: '提示：它位於枕葉下方、腦幹後方，表面有密集的橫向條紋。'
+            },
+            {
+                targetId: 'hippocampus',
+                question: '請切換至「半透明」或「爆炸圖」模式，找出負責將短期記憶轉為長期記憶的「海馬迴」！',
+                hint: '提示：它藏在顳葉內側深處，呈彎曲的藍綠色海馬狀結構。'
+            },
+            {
+                targetId: 'frontal',
+                question: '人類在約 25 歲才完全成熟、掌管「邏輯決策、衝動控制與自主運動」的是哪個腦葉？',
+                hint: '提示：它是大腦體積最大的區域，位於最前方。'
+            },
+            {
+                targetId: 'amygdala',
+                question: '遇到危險時負責拉響警報、啟動「戰或逃反應」的情緒中樞是哪個構造？',
+                hint: '提示：切換到半透明模式，找找海馬迴前端的紅色小杏仁核團！'
+            },
+            {
+                targetId: 'brainstem',
+                question: '哪個構造被稱為「生命中樞」，負責維持心跳、呼吸與血壓？',
+                hint: '提示：它位於大腦最底部，向下連接脊髓。'
+            }
+        ];
+
+        /**
+         * ==========================================
+         * 3. 應用程式狀態管理
+         * ==========================================
+         */
+        const state = {
+            selectedId: 'frontal',
+            hoveredId: null,
+            viewMode: 'normal', // 'normal' | 'xray' | 'exploded'
+            explodeFactor: 0,   // 0.0 ~ 1.0
+            targetExplodeFactor: 0,
+            autoRotate: true,
+            quizActive: false,
+            quizIndex: 0,
+            quizScore: 0,
+            quizLocked: false
+        };
+
+        // Three.js 核心變數
+        let scene, camera, renderer, controls, raycaster, mouse;
+        let brainGroup;
+        const regionMeshes = {}; // 儲存各腦區的 Mesh 或 Group
+        const regionMaterials = {}; // 儲存材質以便動態修改透明度與發光
+        let targetCameraPos = null;
+        let targetControlsTarget = new THREE.Vector3(0, 0, 0);
+
+        /**
+         * ==========================================
+         * 4. 程序化建立細緻 3D 大腦解剖模型
+         * ==========================================
+         */
+        // 產生大腦皮質皺褶（腦回 Gyri / 腦溝 Sulci）凹凸貼圖
+        function createBrainBumpTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#808080';
+            ctx.fillRect(0, 0, 512, 512);
+
+            // 繪製有機曲線模擬腦回與腦溝
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            for (let i = 0; i < 160; i++) {
+                let x = Math.random() * 512;
+                let y = Math.random() * 512;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                let angle = Math.random() * Math.PI * 2;
+                for (let step = 0; step < 8; step++) {
+                    angle += (Math.random() - 0.5) * 1.4;
+                    x += Math.cos(angle) * 18;
+                    y += Math.sin(angle) * 18;
+                    ctx.lineTo(x, y);
+                }
+                // 亮色代表隆起的腦回
+                ctx.strokeStyle = 'rgba(235, 235, 235, 0.45)';
+                ctx.lineWidth = 10 + Math.random() * 6;
+                ctx.stroke();
+
+                // 暗色細線代表凹陷的腦溝
+                ctx.strokeStyle = 'rgba(25, 25, 25, 0.55)';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(2, 2);
+            return texture;
+        }
+
+        // 產生小腦特有的密集橫向平行紋理貼圖
+        function createCerebellumBumpTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#808080';
+            ctx.fillRect(0, 0, 256, 256);
+
+            for (let y = 0; y < 256; y += 6) {
+                ctx.fillStyle = (y % 12 === 0) ? '#d8d8d8' : '#303030';
+                ctx.fillRect(0, y, 256, 3);
+            }
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(3, 4);
+            return texture;
+        }
+
+        // 依據解剖空間座標對球體頂點進行有機變形，塑造真實左右半球與腦葉輪廓
+        function sculptCortexGeometry(geo, lobeType, sideSign) {
+            const pos = geo.attributes.position;
+            const v = new THREE.Vector3();
+
+            for (let i = 0; i < pos.count; i++) {
+                v.fromBufferAttribute(pos, i);
+
+                // 內側縱裂切平（讓左右半球中間有明顯縫隙）
+                if (sideSign > 0 && v.x < 0.04) v.x = 0.04 + (v.x - 0.04) * 0.12;
+                if (sideSign < 0 && v.x > -0.04) v.x = -0.04 + (v.x + 0.04) * 0.12;
+
+                // 加入腦回有機起伏波紋
+                const wave = Math.sin(v.x * 9 + v.y * 7) * Math.cos(v.z * 9 - v.x * 5) * 0.038;
+                v.addScaledVector(v.clone().normalize(), wave);
+
+                // 針對不同腦葉微調解剖外型
+                if (lobeType === 'frontal') {
+                    // 前端略微收窄成額極
+                    if (v.z > 0.3) {
+                        v.x *= 0.88;
+                        v.y *= 0.92;
+                    }
+                    // 底部眶額皮質略微平坦
+                    if (v.y < -0.1) v.y *= 0.65;
+                } else if (lobeType === 'parietal') {
+                    // 頂部圓弧拱起
+                    if (v.y > 0.2) v.y *= 1.08;
+                } else if (lobeType === 'temporal') {
+                    // 向前下方延伸的拇指狀結構
+                    v.z *= 1.25;
+                    v.y *= 0.72;
+                    v.x *= 0.82;
+                } else if (lobeType === 'occipital') {
+                    // 後端收斂成枕極
+                    if (v.z < -0.2) {
+                        v.x *= 0.84;
+                        v.y *= 0.86;
+                    }
+                }
+
+                pos.setXYZ(i, v.x, v.y, v.z);
+            }
+            geo.computeVertexNormals();
+            return geo;
+        }
+
+        function buildBrainModel() {
+            brainGroup = new THREE.Group();
+            scene.add(brainGroup);
+
+            const cortexBump = createBrainBumpTexture();
+            const cerebellumBump = createCerebellumBumpTexture();
+
+            // 建立材質輔助函式
+            const createMat = (id, isCortex, bumpMap = cortexBump, bumpScale = 0.045) => {
+                const info = BRAIN_DATA[id];
+                const mat = new THREE.MeshPhysicalMaterial({
+                    color: new THREE.Color(info.color),
+                    emissive: new THREE.Color(info.color),
+                    emissiveIntensity: 0.08,
+                    roughness: isCortex ? 0.48 : 0.38,
+                    metalness: 0.05,
+                    clearcoat: 0.25,
+                    clearcoatRoughness: 0.4,
+                    bumpMap: bumpMap,
+                    bumpScale: bumpScale,
+                    transparent: true,
+                    opacity: 1.0,
+                    depthWrite: true
+                });
+                regionMaterials[id] = mat;
+                return mat;
+            };
+
+            // 建立群組輔助函式
+            const registerRegion = (id, group) => {
+                group.userData = { regionId: id, basePos: group.position.clone() };
+                group.traverse((child) => {
+                    if (child.isMesh) {
+                        child.userData.regionId = id;
+                    }
+                });
+                regionMeshes[id] = group;
+                brainGroup.add(group);
+            };
+
+            // ------------------------------------------
+            // 1. 額葉 Frontal Lobe (左右兩半球)
+            // ------------------------------------------
+            const frontalGroup = new THREE.Group();
+            const frontalMat = createMat('frontal', true);
+            [-1, 1].forEach(side => {
+                const geo = new THREE.SphereGeometry(0.92, 42, 36);
+                geo.scale(0.82, 0.96, 1.15);
+                sculptCortexGeometry(geo, 'frontal', side);
+                const mesh = new THREE.Mesh(geo, frontalMat);
+                mesh.position.set(side * 0.46, 0.34, 0.72);
+                mesh.rotation.set(0.12, side * -0.06, side * -0.05);
+                frontalGroup.add(mesh);
+            });
+            registerRegion('frontal', frontalGroup);
+
+            // ------------------------------------------
+            // 2. 頂葉 Parietal Lobe (左右兩半球)
+            // ------------------------------------------
+            const parietalGroup = new THREE.Group();
+            const parietalMat = createMat('parietal', true);
+            [-1, 1].forEach(side => {
+                const geo = new THREE.SphereGeometry(0.84, 40, 34);
+                geo.scale(0.85, 0.88, 0.95);
+                sculptCortexGeometry(geo, 'parietal', side);
+                const mesh = new THREE.Mesh(geo, parietalMat);
+                mesh.position.set(side * 0.45, 0.68, -0.32);
+                mesh.rotation.set(-0.18, 0, side * -0.04);
+                parietalGroup.add(mesh);
+            });
+            registerRegion('parietal', parietalGroup);
+
+            // ------------------------------------------
+            // 3. 顳葉 Temporal Lobe (左右兩側)
+            // ------------------------------------------
+            const temporalGroup = new THREE.Group();
+            const temporalMat = createMat('temporal', true);
+            [-1, 1].forEach(side => {
+                const geo = new THREE.SphereGeometry(0.62, 36, 30);
+                sculptCortexGeometry(geo, 'temporal', side);
+                const mesh = new THREE.Mesh(geo, temporalMat);
+                mesh.position.set(side * 0.84, -0.18, 0.16);
+                mesh.rotation.set(0.28, side * 0.15, side * -0.15);
+                temporalGroup.add(mesh);
+            });
+            registerRegion('temporal', temporalGroup);
+
+            // ------------------------------------------
+            // 4. 枕葉 Occipital Lobe (左右後端)
+            // ------------------------------------------
+            const occipitalGroup = new THREE.Group();
+            const occipitalMat = createMat('occipital', true);
+            [-1, 1].forEach(side => {
+                const geo = new THREE.SphereGeometry(0.68, 36, 30);
+                geo.scale(0.82, 0.85, 0.95);
+                sculptCortexGeometry(geo, 'occipital', side);
+                const mesh = new THREE.Mesh(geo, occipitalMat);
+                mesh.position.set(side * 0.38, 0.16, -1.08);
+                mesh.rotation.set(-0.15, side * 0.08, 0);
+                occipitalGroup.add(mesh);
+            });
+            registerRegion('occipital', occipitalGroup);
+
+            // ------------------------------------------
+            // 5. 小腦 Cerebellum (左右小腦半球 + 蚓部)
+            // ------------------------------------------
+            const cerebellumGroup = new THREE.Group();
+            const cerebellumMat = createMat('cerebellum', false, cerebellumBump, 0.05);
+            [-1, 1].forEach(side => {
+                const geo = new THREE.SphereGeometry(0.46, 32, 26);
+                geo.scale(1.05, 0.72, 0.82);
+                const mesh = new THREE.Mesh(geo, cerebellumMat);
+                mesh.position.set(side * 0.34, -0.62, -0.82);
+                mesh.rotation.set(0.15, side * 0.12, side * 0.08);
+                cerebellumGroup.add(mesh);
+            });
+            // 中央小腦蚓部
+            const vermisGeo = new THREE.SphereGeometry(0.26, 20, 16);
+            vermisGeo.scale(0.65, 0.75, 0.85);
+            const vermisMesh = new THREE.Mesh(vermisGeo, cerebellumMat);
+            vermisMesh.position.set(0, -0.6, -0.82);
+            cerebellumGroup.add(vermisMesh);
+            registerRegion('cerebellum', cerebellumGroup);
+
+            // ------------------------------------------
+            // 6. 腦幹 Brainstem (中腦、橋腦、延腦)
+            // ------------------------------------------
+            const brainstemGroup = new THREE.Group();
+            const brainstemMat = createMat('brainstem', false, null, 0);
+
+            // 橋腦 Pons (前凸圓柱)
+            const ponsGeo = new THREE.SphereGeometry(0.32, 28, 22);
+            ponsGeo.scale(0.95, 0.95, 1.05);
+            const ponsMesh = new THREE.Mesh(ponsGeo, brainstemMat);
+            ponsMesh.position.set(0, -0.58, -0.18);
+            brainstemGroup.add(ponsMesh);
+
+            // 中腦與延腦主幹 (微向後下方傾斜)
+            const stemCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0, -0.18, -0.05),
+                new THREE.Vector3(0, -0.62, -0.22),
+                new THREE.Vector3(0, -1.15, -0.38),
+                new THREE.Vector3(0, -1.55, -0.45)
+            ]);
+            const stemGeo = new THREE.TubeGeometry(stemCurve, 24, 0.21, 20, false);
+            // 讓延腦越往下越細
+            const stemPos = stemGeo.attributes.position;
+            const sv = new THREE.Vector3();
+            for (let i = 0; i < stemPos.count; i++) {
+                sv.fromBufferAttribute(stemPos, i);
+                if (sv.y < -0.6) {
+                    const taper = Math.max(0.65, 1.0 - (-0.6 - sv.y) * 0.35);
+                    sv.x *= taper;
+                    sv.z = -0.38 + (sv.z + 0.38) * taper;
+                }
+                stemPos.setXYZ(i, sv.x, sv.y, sv.z);
+            }
+            stemGeo.computeVertexNormals();
+            const stemMesh = new THREE.Mesh(stemGeo, brainstemMat);
+            brainstemGroup.add(stemMesh);
+            registerRegion('brainstem', brainstemGroup);
+
+            // ------------------------------------------
+            // 7. 胼胝體 Corpus Callosum (C形拱橋)
+            // ------------------------------------------
+            const ccGroup = new THREE.Group();
+            const ccMat = createMat('corpus_callosum', false, null, 0);
+            const ccCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0, 0.02, 0.56),  // 嘴部/膝部 Genu
+                new THREE.Vector3(0, 0.28, 0.42),
+                new THREE.Vector3(0, 0.36, 0.0),   // 體部 Body
+                new THREE.Vector3(0, 0.26, -0.45),
+                new THREE.Vector3(0, 0.06, -0.58)  // 壓部 Splenium
+            ]);
+            const ccGeo = new THREE.TubeGeometry(ccCurve, 32, 0.11, 16, false);
+            ccGeo.scale(1.65, 0.85, 1.0); // 橫向加寬連接左右腦
+            const ccMesh = new THREE.Mesh(ccGeo, ccMat);
+            ccGroup.add(ccMesh);
+            registerRegion('corpus_callosum', ccGroup);
+
+            // ------------------------------------------
+            // 8. 視丘 Thalamus (中央一對卵圓形核團)
+            // ------------------------------------------
+            const thalamusGroup = new THREE.Group();
+            const thalamusMat = createMat('thalamus', false, null, 0);
+            [-1, 1].forEach(side => {
+                const geo = new THREE.SphereGeometry(0.22, 24, 20);
+                geo.scale(0.85, 0.9, 1.35);
+                const mesh = new THREE.Mesh(geo, thalamusMat);
+                mesh.position.set(side * 0.18, 0.04, -0.05);
+                thalamusGroup.add(mesh);
+            });
+            registerRegion('thalamus', thalamusGroup);
+
+            // ------------------------------------------
+            // 9. 海馬迴 Hippocampus (左右一對C型海馬狀結構)
+            // ------------------------------------------
+            const hippoGroup = new THREE.Group();
+            const hippoMat = createMat('hippocampus', false, null, 0);
+            [-1, 1].forEach(side => {
+                const curve = new THREE.CatmullRomCurve3([
+                    new THREE.Vector3(side * 0.42, -0.22, 0.25),
+                    new THREE.Vector3(side * 0.48, -0.18, -0.05),
+                    new THREE.Vector3(side * 0.38, -0.04, -0.32),
+                    new THREE.Vector3(side * 0.22, 0.14, -0.42)
+                ]);
+                const geo = new THREE.TubeGeometry(curve, 24, 0.075, 14, false);
+                const mesh = new THREE.Mesh(geo, hippoMat);
+                hippoGroup.add(mesh);
+            });
+            registerRegion('hippocampus', hippoGroup);
+
+            // ------------------------------------------
+            // 10. 杏仁核 Amygdala (海馬迴前端的小杏仁核團)
+            // ------------------------------------------
+            const amygdalaGroup = new THREE.Group();
+            const amygdalaMat = createMat('amygdala', false, null, 0);
+            [-1, 1].forEach(side => {
+                const geo = new THREE.SphereGeometry(0.11, 20, 16);
+                geo.scale(0.95, 0.9, 1.15);
+                const mesh = new THREE.Mesh(geo, amygdalaMat);
+                mesh.position.set(side * 0.42, -0.24, 0.36);
+                amygdalaGroup.add(mesh);
+            });
+            registerRegion('amygdala', amygdalaGroup);
+        }
+
+        /**
+         * ==========================================
+         * 5. Three.js 場景、燈光與控制器初始化
+         * ==========================================
+         */
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+
+            // 相機設定
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(3.4, 1.4, 3.6);
+
+            // 渲染器設定
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            container.appendChild(renderer.domElement);
+
+            // 軌道控制器 (支援滑鼠與觸控手勢)
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.rotateSpeed = 0.75;
+            controls.zoomSpeed = 0.85;
+            controls.minDistance = 2.2;
+            controls.maxDistance = 9.5;
+            controls.enablePan = false;
+            controls.autoRotate = state.autoRotate;
+            controls.autoRotateSpeed = 1.1;
+
+            // 三點醫學科技光影系統
+            const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.55);
+            scene.add(ambientLight);
+
+            const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+            keyLight.position.set(5, 7, 6);
+            scene.add(keyLight);
+
+            const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+            fillLight.position.set(-6, 2, -4);
+            scene.add(fillLight);
+
+            const rimLight = new THREE.DirectionalLight(0xa78bfa, 0.55);
+            rimLight.position.set(0, -5, -6);
+            scene.add(rimLight);
+
+            // 建立背景科技微粒星塵
+            createAmbientParticles();
+
+            // 建立 3D 大腦模型
+            buildBrainModel();
+
+            // 射線檢測初始化
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            // 綁定互動事件
+            bindCanvasEvents();
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function createAmbientParticles() {
+            const count = 180;
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count * 3; i += 3) {
+                positions[i] = (Math.random() - 0.5) * 16;
+                positions[i + 1] = (Math.random() - 0.5) * 16;
+                positions[i + 2] = (Math.random() - 0.5) * 16;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0x38bdf8,
+                size: 0.035,
+                transparent: true,
+                opacity: 0.35
+            });
+            const points = new THREE.Points(geo, mat);
+            scene.add(points);
+        }
+
+        /**
+         * ==========================================
+         * 6. 互動點擊、懸停與相機平滑聚焦
+         * ==========================================
+         */
+        function bindCanvasEvents() {
+            const dom = renderer.domElement;
+            let pointerDownPos = { x: 0, y: 0 };
+            let pointerDownTime = 0;
+
+            dom.addEventListener('pointerdown', (e) => {
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+                pointerDownTime = performance.now();
+                // 使用者手動操作時取消自動相機飛躍
+                targetCameraPos = null;
+            });
+
+            dom.addEventListener('pointermove', (e) => {
+                updateMouseCoords(e);
+                handleHover(e);
+            });
+
+            dom.addEventListener('pointerup', (e) => {
+                const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+                const duration = performance.now() - pointerDownTime;
+                // 判斷為「點擊」而非「拖曳旋轉」
+                if (dist < 6 && duration < 350) {
+                    updateMouseCoords(e);
+                    handleCanvasClick();
+                }
+            });
+        }
+
+        function updateMouseCoords(e) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        }
+
+        function getIntersectedRegion() {
+            raycaster.setFromCamera(mouse, camera);
+            const allMeshes = [];
+            Object.values(regionMeshes).forEach(group => {
+                group.traverse(child => {
+                    if (child.isMesh) allMeshes.push(child);
+                });
+            });
+
+            const intersects = raycaster.intersectObjects(allMeshes, false);
+            if (intersects.length === 0) return null;
+
+            // 若目前處於「半透明皮質模式」，優先選取深層內部構造，讓學習者更容易點到海馬迴/杏仁核/視丘/胼胝體
+            if (state.viewMode === 'xray') {
+                const deepHit = intersects.find(hit => {
+                    const rId = hit.object.userData.regionId;
+                    return rId && !BRAIN_DATA[rId].isCortex;
+                });
+                if (deepHit) return deepHit.object.userData.regionId;
+            }
+
+            return intersects[0].object.userData.regionId || null;
+        }
+
+        function handleHover(e) {
+            const hitId = getIntersectedRegion();
+            const tooltip = document.getElementById('hover-tooltip');
+
+            if (hitId) {
+                state.hoveredId = hitId;
+                renderer.domElement.style.cursor = 'pointer';
+
+                // 測驗模式下不提前暴雷懸停名稱，顯示「點擊選擇此區域」
+                if (state.quizActive) {
+                    document.getElementById('tooltip-text').textContent = '點擊選擇此腦區';
+                    document.getElementById('tooltip-dot').style.backgroundColor = '#fbbf24';
+                } else {
+                    const info = BRAIN_DATA[hitId];
+                    document.getElementById('tooltip-text').textContent = `${info.nameZh} ${info.nameEn}`;
+                    document.getElementById('tooltip-dot').style.backgroundColor = info.color;
+                }
+
+                tooltip.style.left = `${e.clientX + 14}px`;
+                tooltip.style.top = `${e.clientY + 14}px`;
+                tooltip.classList.remove('opacity-0');
+            } else {
+                state.hoveredId = null;
+                renderer.domElement.style.cursor = 'grab';
+                tooltip.classList.add('opacity-0');
+            }
+        }
+
+        function handleCanvasClick() {
+            const hitId = getIntersectedRegion();
+            if (!hitId) return;
+
+            if (state.quizActive) {
+                evaluateQuizAnswer(hitId);
+            } else {
+                selectRegion(hitId, true);
+            }
+        }
+
+        /**
+         * ==========================================
+         * 7. 選取腦區、更新知識面板與平滑聚焦
+         * ==========================================
+         */
+        function selectRegion(id, moveCamera = true) {
+            if (!BRAIN_DATA[id]) return;
+            state.selectedId = id;
+            const info = BRAIN_DATA[id];
+
+            // 若選中深層構造且目前是完整不透明模式，貼心提示或保持檢視
+            updateInfoPanel(info);
+            updateSidebarHighlight(id);
+
+            // 平滑移動相機至該腦區的最佳觀察角度
+            if (moveCamera && info.cameraPos) {
+                const currentDist = camera.position.length();
+                targetCameraPos = info.cameraPos.clone().normalize().multiplyScalar(Math.max(3.6, Math.min(currentDist, 5.2)));
+            }
+        }
+
+        function updateInfoPanel(info) {
+            document.getElementById('info-badge').textContent = info.category;
+            document.getElementById('info-color-dot').style.backgroundColor = info.color;
+            document.getElementById('info-color-dot').style.boxShadow = `0 0 10px ${info.color}`;
+            document.getElementById('info-title-zh').textContent = info.nameZh;
+            document.getElementById('info-title-en').textContent = info.nameEn;
+            document.getElementById('info-summary').textContent = info.summary;
+            document.getElementById('info-trivia').textContent = info.trivia;
+
+            const funcList = document.getElementById('info-functions');
+            funcList.innerHTML = info.functions.map(fn => `
+                <li class="flex items-start gap-2">
+                    <span class="mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0" style="background-color: ${info.color}"></span>
+                    <span>${fn}</span>
+                </li>
+            `).join('');
+
+            // 在行動版自動展開知識抽屜內容
+            const infoBody = document.getElementById('info-body');
+            infoBody.classList.remove('hidden');
+            document.getElementById('drawer-chevron').style.transform = 'rotate(0deg)';
+        }
+
+        function updateSidebarHighlight(selectedId) {
+            // 桌面版清單
+            document.querySelectorAll('.region-item-desktop').forEach(btn => {
+                const isSelected = btn.dataset.id === selectedId;
+                if (isSelected) {
+                    btn.classList.add('bg-sky-500/25', 'border-sky-400/60', 'text-white');
+                    btn.classList.remove('border-transparent', 'text-slate-300');
+                } else {
+                    btn.classList.remove('bg-sky-500/25', 'border-sky-400/60', 'text-white');
+                    btn.classList.add('border-transparent', 'text-slate-300');
+                }
+            });
+
+            // 行動版橫向標籤
+            document.querySelectorAll('.region-item-mobile').forEach(btn => {
+                const isSelected = btn.dataset.id === selectedId;
+                if (isSelected) {
+                    btn.classList.add('bg-sky-500', 'text-white', 'border-sky-300');
+                    btn.classList.remove('glass-panel', 'text-slate-300');
+                    btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                } else {
+                    btn.classList.remove('bg-sky-500', 'text-white', 'border-sky-300');
+                    btn.classList.add('glass-panel', 'text-slate-300');
+                }
+            });
+        }
+
+        /**
+         * ==========================================
+         * 8. 視圖模式切換 (完整 / 半透明 / 爆炸圖)
+         * ==========================================
+         */
+        function setViewMode(mode) {
+            state.viewMode = mode;
+
+            // 更新按鈕樣式
+            document.querySelectorAll('.view-mode-btn, .view-mode-btn-mobile').forEach(btn => {
+                if (btn.dataset.mode === mode) {
+                    btn.classList.add('bg-sky-500', 'text-white');
+                    btn.classList.remove('bg-slate-800/80', 'bg-slate-800', 'text-slate-300');
+                } else {
+                    btn.classList.remove('bg-sky-500', 'text-white');
+                    btn.classList.add('bg-slate-800/80', 'text-slate-300');
+                }
+            });
+
+            if (mode === 'exploded') {
+                setExplodePercentage(75);
+            } else if (mode === 'normal' || mode === 'xray') {
+                setExplodePercentage(0);
+            }
+        }
+
+        function setExplodePercentage(percent) {
+            const clamped = Math.max(0, Math.min(100, percent));
+            state.targetExplodeFactor = clamped / 100;
+
+            document.getElementById('slider-explode-desktop').value = clamped;
+            document.getElementById('slider-explode-mobile').value = clamped;
+            document.getElementById('explode-val-desktop').textContent = `${Math.round(clamped)}%`;
+
+            if (clamped > 5 && state.viewMode !== 'exploded') {
+                state.viewMode = 'exploded';
+                document.querySelectorAll('.view-mode-btn, .view-mode-btn-mobile').forEach(btn => {
+                    const active = btn.dataset.mode === 'exploded';
+                    btn.classList.toggle('bg-sky-500', active);
+                    btn.classList.toggle('text-white', active);
+                    btn.classList.toggle('bg-slate-800/80', !active);
+                    btn.classList.toggle('text-slate-300', !active);
+                });
+            }
+        }
+
+        /**
+         * ==========================================
+         * 9. 測驗小挑戰模式邏輯
+         * ==========================================
+         */
+        function toggleQuizMode(forceState) {
+            state.quizActive = typeof forceState === 'boolean' ? forceState : !state.quizActive;
+            const banner = document.getElementById('quiz-banner');
+            const toggleBtn = document.getElementById('btn-quiz-toggle');
+
+            if (state.quizActive) {
+                state.quizIndex = 0;
+                state.quizScore = 0;
+                state.quizLocked = false;
+                banner.classList.remove('hidden');
+                toggleBtn.classList.add('bg-amber-500/30', 'border-amber-400', 'text-white');
+                loadQuizQuestion();
+            } else {
+                banner.classList.add('hidden');
+                toggleBtn.classList.remove('bg-amber-500/30', 'border-amber-400', 'text-white');
+            }
+        }
+
+        function loadQuizQuestion() {
+            const q = QUIZ_QUESTIONS[state.quizIndex];
+            document.getElementById('quiz-progress').textContent = `${state.quizIndex + 1} / ${QUIZ_QUESTIONS.length}`;
+            document.getElementById('quiz-score').textContent = state.quizScore;
+            document.getElementById('quiz-question').textContent = q.question;
+            const feedback = document.getElementById('quiz-feedback');
+            feedback.textContent = q.hint;
+            feedback.className = 'text-xs min-h-[20px] font-medium text-sky-300';
+            state.quizLocked = false;
+        }
+
+        function evaluateQuizAnswer(clickedId) {
+            if (state.quizLocked) return;
+
+            const currentQ = QUIZ_QUESTIONS[state.quizIndex];
+            const feedback = document.getElementById('quiz-feedback');
+            const clickedInfo = BRAIN_DATA[clickedId];
+
+            if (clickedId === currentQ.targetId) {
+                state.quizLocked = true;
+                state.quizScore += 1;
+                document.getElementById('quiz-score').textContent = state.quizScore;
+                selectRegion(clickedId, true);
+
+                feedback.textContent = `🎉 答對了！這就是「${clickedInfo.nameZh} (${clickedInfo.nameEn})」！`;
+                feedback.className = 'text-xs min-h-[20px] font-bold text-emerald-400';
+
+                setTimeout(() => {
+                    if (!state.quizActive) return;
+                    if (state.quizIndex + 1 < QUIZ_QUESTIONS.length) {
+                        state.quizIndex++;
+                        loadQuizQuestion();
+                    } else {
+                        document.getElementById('quiz-question').textContent = `🏆 恭喜完成所有大腦構造挑戰！總得分：${state.quizScore} / ${QUIZ_QUESTIONS.length}`;
+                        feedback.textContent = '你已經掌握了人類大腦的主要解剖構造與功能！點擊右上角可隨時重新挑戰。';
+                        feedback.className = 'text-xs min-h-[20px] font-bold text-amber-300';
+                    }
+                }, 1800);
+            } else {
+                feedback.textContent = `❌ 這是「${clickedInfo.nameZh}」，再試一次！${currentQ.hint}`;
+                feedback.className = 'text-xs min-h-[20px] font-bold text-rose-400';
+            }
+        }
+
+        /**
+         * ==========================================
+         * 10. UI 列表初始化與事件綁定
+         * ==========================================
+         */
+        function initUI() {
+            const desktopList = document.getElementById('region-list-desktop');
+            const mobileList = document.getElementById('region-list-mobile');
+
+            Object.values(BRAIN_DATA).forEach(info => {
+                // 桌面版清單項目
+                const dBtn = document.createElement('button');
+                dBtn.dataset.id = info.id;
+                dBtn.className = 'region-item-desktop w-full text-left px-3 py-2 rounded-xl border border-transparent hover:bg-slate-800/70 transition-all flex items-center justify-between group';
+                dBtn.innerHTML = `
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${info.color}; box-shadow: 0 0 8px ${info.color}88"></span>
+                        <div>
+                            <div class="text-xs font-bold leading-tight">${info.nameZh}</div>
+                            <div class="text-[10px] text-slate-400 group-hover:text-slate-300">${info.nameEn}</div>
+                        </div>
+                    </div>
+                    ${!info.isCortex ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-sky-300/80">深層/後腦</span>' : ''}
+                `;
+                dBtn.addEventListener('click', () => {
+                    // 若點選深層構造且處於完整模式，自動切換至半透明模式方便觀察
+                    if (!info.isCortex && info.id !== 'cerebellum' && info.id !== 'brainstem' && state.viewMode === 'normal') {
+                        setViewMode('xray');
+                    }
+                    if (state.quizActive) {
+                        evaluateQuizAnswer(info.id);
+                    } else {
+                        selectRegion(info.id, true);
+                    }
+                });
+                desktopList.appendChild(dBtn);
+
+                // 行動版橫向藥丸按鈕
+                const mBtn = document.createElement('button');
+                mBtn.dataset.id = info.id;
+                mBtn.className = 'region-item-mobile glass-panel px-3 py-1.5 rounded-full text-xs font-semibold text-slate-300 whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 transition-all';
+                mBtn.innerHTML = `
+                    <span class="w-2 h-2 rounded-full" style="background-color: ${info.color}"></span>
+                    <span>${info.nameZh}</span>
+                `;
+                mBtn.addEventListener('click', () => {
+                    if (!info.isCortex && info.id !== 'cerebellum' && info.id !== 'brainstem' && state.viewMode === 'normal') {
+                        setViewMode('xray');
+                    }
+                    if (state.quizActive) {
+                        evaluateQuizAnswer(info.id);
+                    } else {
+                        selectRegion(info.id, true);
+                    }
+                });
+                mobileList.appendChild(mBtn);
+            });
+
+            // 視圖模式按鈕事件
+            document.querySelectorAll('.view-mode-btn, .view-mode-btn-mobile').forEach(btn => {
+                btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
+            });
+
+            // 爆炸視圖滑桿事件
+            document.getElementById('slider-explode-desktop').addEventListener('input', (e) => {
+                setExplodePercentage(parseFloat(e.target.value));
+            });
+            document.getElementById('slider-explode-mobile').addEventListener('input', (e) => {
+                setExplodePercentage(parseFloat(e.target.value));
+            });
+
+            // 自動旋轉切換
+            document.getElementById('btn-autorotate').addEventListener('click', () => {
+                state.autoRotate = !state.autoRotate;
+                controls.autoRotate = state.autoRotate;
+                const btn = document.getElementById('btn-autorotate');
+                const icon = document.getElementById('icon-rotate');
+                if (state.autoRotate) {
+                    btn.classList.add('bg-sky-500/25', 'text-white');
+                    icon.classList.add('animate-spin');
+                } else {
+                    btn.classList.remove('bg-sky-500/25', 'text-white');
+                    icon.classList.remove('animate-spin');
+                }
+            });
+
+            // 重置視角按鈕
+            document.getElementById('btn-reset-view').addEventListener('click', () => {
+                setViewMode('normal');
+                targetCameraPos = new THREE.Vector3(3.4, 1.4, 3.6);
+                targetControlsTarget.set(0, 0, 0);
+            });
+
+            // 測驗模式切換
+            document.getElementById('btn-quiz-toggle').addEventListener('click', () => toggleQuizMode());
+            document.getElementById('btn-close-quiz').addEventListener('click', () => toggleQuizMode(false));
+
+            // 行動版底部面板收合按鈕
+            document.getElementById('btn-toggle-drawer').addEventListener('click', () => {
+                const body = document.getElementById('info-body');
+                const chevron = document.getElementById('drawer-chevron');
+                const isHidden = body.classList.toggle('hidden');
+                chevron.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+            });
+
+            // 預設選取額葉
+            selectRegion('frontal', false);
+        }
+
+        /**
+         * ==========================================
+         * 11. 動畫主迴圈與材質動態渲染
+         * ==========================================
+         */
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+
+            const t = time * 0.001;
+
+            // 1. 平滑更新爆炸視圖位置
+            state.explodeFactor += (state.targetExplodeFactor - state.explodeFactor) * 0.1;
+
+            Object.keys(regionMeshes).forEach(id => {
+                const group = regionMeshes[id];
+                const info = BRAIN_DATA[id];
+                const mat = regionMaterials[id];
+
+                // 計算爆炸位移
+                const targetPos = group.userData.basePos.clone().addScaledVector(info.explodeDir, state.explodeFactor);
+                group.position.lerp(targetPos, 0.18);
+
+                // 2. 動態調整透明度 (X-Ray 半透明皮質模式)
+                let targetOpacity = 1.0;
+                if (state.viewMode === 'xray' && info.isCortex) {
+                    targetOpacity = 0.16;
+                }
+                mat.opacity += (targetOpacity - mat.opacity) * 0.12;
+                mat.depthWrite = mat.opacity > 0.5;
+
+                // 3. 選中與懸停高亮發光效果
+                let targetEmissive = 0.06;
+                if (!state.quizActive && state.selectedId === id) {
+                    targetEmissive = 0.38 + Math.sin(t * 4) * 0.12;
+                } else if (state.hoveredId === id) {
+                    targetEmissive = 0.28;
+                }
+                mat.emissiveIntensity += (targetEmissive - mat.emissiveIntensity) * 0.15;
+            });
+
+            // 4. 相機平滑飛躍聚焦
+            if (targetCameraPos) {
+                camera.position.lerp(targetCameraPos, 0.06);
+                if (camera.position.distanceTo(targetCameraPos) < 0.05) {
+                    targetCameraPos = null;
+                }
+            }
+
+            controls.target.lerp(targetControlsTarget, 0.08);
+            controls.update();
+
+            renderer.render(scene, camera);
+        }
+
+        // 視窗載入完成後啟動
+        window.onload = function () {
+            initThree();
+            initUI();
+            animate(0);
+        };
+    </script>
+</body>
+</html>
